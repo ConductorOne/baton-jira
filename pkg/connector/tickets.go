@@ -945,24 +945,38 @@ func (j *Jira) createIssue(ctx context.Context, projectKey string, summary strin
 	return issue, nil
 }
 
+const maxSiteURLAttempts = 3
+
 func (j *Jira) resolveSiteURL(ctx context.Context) string {
-	j.siteURLOnce.Do(func() {
-		l := ctxzap.Extract(ctx)
+	j.siteURLMu.Lock()
+	defer j.siteURLMu.Unlock()
 
-		info, _, err := j.client.GetServerInfo(ctx)
-		if err != nil {
-			l.Warn("failed to resolve Jira site URL from serverInfo", zap.Error(err))
-			return
+	if j.siteURL != "" {
+		return j.siteURL
+	}
+	if j.siteURLAttempts >= maxSiteURLAttempts || ctx.Err() != nil {
+		return ""
+	}
+
+	l := ctxzap.Extract(ctx)
+
+	info, _, err := j.client.GetServerInfo(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			j.siteURLAttempts++
 		}
+		l.Warn("failed to resolve Jira site URL from serverInfo", zap.Error(err))
+		return ""
+	}
 
-		siteURL := strings.TrimRight(info.BaseURL, "/")
-		if siteURL == "" || client.IsScopedTokenURL(siteURL) {
-			l.Warn("serverInfo returned an unusable Jira site URL", zap.String("base_url", info.BaseURL))
-			return
-		}
+	siteURL := strings.TrimRight(info.BaseURL, "/")
+	if siteURL == "" || client.IsScopedTokenURL(siteURL) {
+		j.siteURLAttempts++
+		l.Warn("serverInfo returned an unusable Jira site URL", zap.String("base_url", info.BaseURL))
+		return ""
+	}
 
-		j.siteURL = siteURL
-	})
+	j.siteURL = siteURL
 	return j.siteURL
 }
 

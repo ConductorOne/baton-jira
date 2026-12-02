@@ -33,8 +33,9 @@ type (
 		apiToken    string
 		originalURL string
 
-		siteURLOnce sync.Once
-		siteURL     string
+		siteURLMu       sync.Mutex
+		siteURL         string
+		siteURLAttempts int
 
 		// Overrides defaultMaxIssueTypePairsPerPage when > 0; tests only.
 		maxIssueTypePairsPerPage int

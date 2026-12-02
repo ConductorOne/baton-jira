@@ -149,6 +149,8 @@ func (j *Jira) Validate(ctx context.Context) (annotations.Annotations, error) {
 		return nil, wrapError(err, "failed to get users", statusCode)
 	}
 
+	j.logServerInfo(ctx)
+
 	/* Try to list groups to validate permissions/correctness of URL.
 	- If unauthorized, try switching to scoped token URL (using scoped tokens with wrong URL gives 401).
 	- if is authorized after switching, return error indicating the need to update the jira-url flag. to the new scoped token URL.
@@ -193,6 +195,30 @@ func (j *Jira) Validate(ctx context.Context) (annotations.Annotations, error) {
 	// error with message indicating the need to switch to scoped token URL
 	newUrl := j.client.Jira().BaseURL.String()
 	return nil, fmt.Errorf("jira-url flag needs to be updated to use this scoped token URL: %s", newUrl)
+}
+
+func (j *Jira) logServerInfo(ctx context.Context) {
+	l := ctxzap.Extract(ctx)
+
+	info, resp, err := j.client.GetServerInfo(ctx)
+	if err != nil {
+		fields := []zap.Field{zap.Error(err)}
+		if resp != nil {
+			fields = append(fields, zap.Int("status_code", resp.StatusCode))
+		}
+		l.Info("serverInfo probe failed", fields...)
+		return
+	}
+
+	l.Info("serverInfo probe succeeded",
+		zap.String("client_base_url", j.client.Jira().BaseURL.String()),
+		zap.String("original_url", j.originalURL),
+		zap.String("server_info_base_url", info.BaseURL),
+		zap.String("server_info_display_url", info.DisplayURL),
+		zap.String("server_title", info.ServerTitle),
+		zap.String("deployment_type", info.DeploymentType),
+		zap.String("version", info.Version),
+	)
 }
 
 func (o *Jira) SwitchToScopedTokenUrl(ctx context.Context) error {

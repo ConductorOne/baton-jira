@@ -676,7 +676,7 @@ func (j *Jira) issueToTicket(ctx context.Context, issue *jira.Issue) (*v2.Ticket
 		return nil, errors.New("issue has no fields")
 	}
 
-	issueURL, err := j.generateIssueURL(issue.Key)
+	issueURL, err := j.generateIssueURL(ctx, issue.Key)
 	if err != nil {
 		return nil, err
 	}
@@ -945,20 +945,46 @@ func (j *Jira) createIssue(ctx context.Context, projectKey string, summary strin
 	return issue, nil
 }
 
-// browseBaseURL returns the base URL that should be used to build user-facing
-// browse links. When a scoped API token is in use, the Jira client's BaseURL is
-// the api.atlassian.com gateway (https://api.atlassian.com/ex/jira/<cloud-id>),
-// which does not serve /browse/ paths. In that case we prefer the site URL the
-// connector was configured with (e.g. https://<domain>.atlassian.net).
-func (j *Jira) browseBaseURL() string {
+func (j *Jira) resolveSiteURL(ctx context.Context) string {
+	j.siteURLOnce.Do(func() {
+		l := ctxzap.Extract(ctx)
+
+		info, _, err := j.client.GetServerInfo(ctx)
+		if err != nil {
+			l.Warn("failed to resolve Jira site URL from serverInfo", zap.Error(err))
+			return
+		}
+
+		siteURL := strings.TrimRight(info.BaseURL, "/")
+		if siteURL == "" || client.IsScopedTokenURL(siteURL) {
+			l.Warn("serverInfo returned an unusable Jira site URL", zap.String("base_url", info.BaseURL))
+			return
+		}
+
+		j.siteURL = siteURL
+	})
+	return j.siteURL
+}
+
+func (j *Jira) browseBaseURL(ctx context.Context) string {
+	clientURL := j.client.Jira().BaseURL.String()
+	if !client.IsScopedTokenURL(clientURL) {
+		return clientURL
+	}
+
+	if siteURL := j.resolveSiteURL(ctx); siteURL != "" {
+		return siteURL
+	}
+
 	if j.originalURL != "" && !client.IsScopedTokenURL(j.originalURL) {
 		return j.originalURL
 	}
-	return j.client.Jira().BaseURL.String()
+
+	return clientURL
 }
 
-func (j *Jira) generateIssueURL(issueKey string) (string, error) {
-	baseURL, err := url.Parse(j.browseBaseURL())
+func (j *Jira) generateIssueURL(ctx context.Context, issueKey string) (string, error) {
+	baseURL, err := url.Parse(j.browseBaseURL(ctx))
 	if err != nil {
 		return "", err
 	}

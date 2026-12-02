@@ -25,6 +25,8 @@ type AuditRecord = jira.AuditRecord
 type AuditOptions = jira.AuditOptions
 
 const GetUsers = "/rest/api/3/users/search?%s"
+
+const ServerInfoEndpoint = "/rest/api/3/serverInfo"
 const ScopedTokenBaseURL = "https://api.atlassian.com/ex/jira/%s" //nolint:gosec // Not a credential
 const TenantInfoEndpoint = "/_edge/tenant_info"
 
@@ -404,4 +406,27 @@ func (c *Client) FindUsersV3(ctx context.Context, startAt, maxResults int) ([]ji
 	}
 
 	return users, resp, nil
+}
+
+type ServerInfo struct {
+	BaseURL        string `json:"baseUrl"`
+	DisplayURL     string `json:"displayUrl"`
+	ServerTitle    string `json:"serverTitle"`
+	DeploymentType string `json:"deploymentType"`
+	Version        string `json:"version"`
+}
+
+func (c *Client) GetServerInfo(ctx context.Context) (*ServerInfo, *jira.Response, error) {
+	req, err := c.Jira().NewRequest(ctx, http.MethodGet, ServerInfoEndpoint, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var info ServerInfo
+	resp, err := c.Jira().Do(req, &info)
+	if err != nil {
+		return nil, resp, err
+	}
+
+	return &info, resp, nil
 }

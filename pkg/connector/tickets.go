@@ -12,6 +12,7 @@ import (
 	"time"
 
 	pbjira "github.com/conductorone/baton-jira/pb/c1/connector/v2"
+	"github.com/conductorone/baton-jira/pkg/client"
 	v2 "github.com/conductorone/baton-sdk/pb/c1/connector/v2"
 	"github.com/conductorone/baton-sdk/pkg/annotations"
 	"github.com/conductorone/baton-sdk/pkg/pagination"
@@ -675,7 +676,7 @@ func (j *Jira) issueToTicket(ctx context.Context, issue *jira.Issue) (*v2.Ticket
 		return nil, errors.New("issue has no fields")
 	}
 
-	issueURL, err := j.generateIssueURL(issue.Key)
+	issueURL, err := j.generateIssueURL(ctx, issue.Key)
 	if err != nil {
 		return nil, err
 	}
@@ -944,8 +945,60 @@ func (j *Jira) createIssue(ctx context.Context, projectKey string, summary strin
 	return issue, nil
 }
 
-func (j *Jira) generateIssueURL(issueKey string) (string, error) {
-	baseURL, err := url.Parse(j.client.Jira().BaseURL.String())
+const maxSiteURLAttempts = 3
+
+func (j *Jira) resolveSiteURL(ctx context.Context) string {
+	j.siteURLMu.Lock()
+	defer j.siteURLMu.Unlock()
+
+	if j.siteURL != "" {
+		return j.siteURL
+	}
+	if j.siteURLAttempts >= maxSiteURLAttempts || ctx.Err() != nil {
+		return ""
+	}
+
+	l := ctxzap.Extract(ctx)
+
+	info, _, err := j.client.GetServerInfo(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			j.siteURLAttempts++
+		}
+		l.Warn("failed to resolve Jira site URL from serverInfo", zap.Error(err))
+		return ""
+	}
+
+	siteURL := strings.TrimRight(info.BaseURL, "/")
+	if siteURL == "" || client.IsScopedTokenURL(siteURL) {
+		j.siteURLAttempts++
+		l.Warn("serverInfo returned an unusable Jira site URL", zap.String("base_url", info.BaseURL))
+		return ""
+	}
+
+	j.siteURL = siteURL
+	return j.siteURL
+}
+
+func (j *Jira) browseBaseURL(ctx context.Context) string {
+	clientURL := j.client.Jira().BaseURL.String()
+	if !client.IsScopedTokenURL(clientURL) {
+		return clientURL
+	}
+
+	if siteURL := j.resolveSiteURL(ctx); siteURL != "" {
+		return siteURL
+	}
+
+	if j.originalURL != "" && !client.IsScopedTokenURL(j.originalURL) {
+		return j.originalURL
+	}
+
+	return clientURL
+}
+
+func (j *Jira) generateIssueURL(ctx context.Context, issueKey string) (string, error) {
+	baseURL, err := url.Parse(j.browseBaseURL(ctx))
 	if err != nil {
 		return "", err
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sync"
 
 	"github.com/conductorone/baton-jira/pkg/client"
 	"github.com/conductorone/baton-jira/pkg/client/atlassianclient"
@@ -31,6 +32,10 @@ type (
 		username    string
 		apiToken    string
 		originalURL string
+
+		siteURLMu       sync.Mutex
+		siteURL         string
+		siteURLAttempts int
 
 		// Overrides defaultMaxIssueTypePairsPerPage when > 0; tests only.
 		maxIssueTypePairsPerPage int

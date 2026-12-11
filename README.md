@@ -94,8 +94,6 @@ docker run --rm -v $(pwd):/out \
   -e BATON_JIRA_API_TOKEN='token' \
   -e BATON_JIRA_URL='https://your-domain.atlassian.net' \
   public.ecr.aws/conductorone/baton-jira:latest -f "/out/sync.c1z"
-
-# View synced resources
 ```
 
 ### From Source

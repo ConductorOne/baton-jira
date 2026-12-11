@@ -29,7 +29,7 @@ The connector syncs the following Jira resources:
 - **Streamlined Provisioning**: Grant or revoke access to groups and project roles
 - **Access Request Workflows**: Integrate with ticketing workflows for access approvals
 
-Check out [Baton](https://github.com/conductorone/baton) to learn more about the project in general.
+Check out [Baton](https://github.com/conductorone/baton-sdk) to learn more about the project in general.
 
 # Prerequisites
 
@@ -94,16 +94,13 @@ docker run --rm -v $(pwd):/out \
   -e BATON_JIRA_API_TOKEN='token' \
   -e BATON_JIRA_URL='https://your-domain.atlassian.net' \
   public.ecr.aws/conductorone/baton-jira:latest -f "/out/sync.c1z"
-
-# View synced resources
-docker run --rm -v $(pwd):/out ghcr.io/conductorone/baton:latest -f "/out/sync.c1z" resources
 ```
 
 ### From Source
 
 ```bash
 # Install the connector
-go install github.com/conductorone/baton/cmd/baton@main
+git clone --depth 1 https://github.com/ConductorOne/baton-sdk && (cd baton-sdk && go install ./cmd/baton)
 go install github.com/conductorone/baton-jira/cmd/baton-jira@main
 
 # Run the connector with your configuration
